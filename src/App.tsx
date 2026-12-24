@@ -1,6 +1,8 @@
 import { useEffect, useState } from 'react'
 import { useRegisterSW } from 'virtual:pwa-register/react'
+import { CalendarScreen } from './Calendar'
 import { ExerciseList } from './Exercises'
+import { ProgressScreen } from './Progress'
 import { unlockSound } from './sound'
 import { Toasts } from './ui'
 import { RestBar, WorkoutScreen } from './Workout'
@@ -39,9 +41,8 @@ export function App() {
       <main key={tab}>
         {tab === 'Тренировка' && <WorkoutScreen />}
         {tab === 'Упражнения' && <div className="page"><h1>Упражнения</h1><ExerciseList /></div>}
-        {(tab === 'Календарь' || tab === 'Прогресс') && (
-          <div className="page"><h1>{tab}</h1><p className="empty">Этот раздел появится на следующем этапе. Тренировки уже сохраняются и попадут сюда.</p></div>
-        )}
+        {tab === 'Календарь' && <CalendarScreen />}
+        {tab === 'Прогресс' && <ProgressScreen />}
       </main>
       <RestBar />
       <nav>

@@ -1,10 +1,12 @@
 import Dexie, { type Table } from 'dexie'
+import { MAIN_MUSCLES } from './labels'
 import { finishTime } from './logic'
 import { SEED, upgradeMuscles } from './seed'
 import type { Exercise, Mode, Place, Rest, Settings, SetValues, Workout, WorkoutSet } from './types'
 
 export const DEFAULT_SETTINGS: Settings = {
   weeklyTarget: 6,
+  targets: MAIN_MUSCLES,
   restSeconds: 90,
   backupEveryDays: 7,
   lastBackupAt: null,
@@ -100,6 +102,11 @@ export const deleteExercise = (id: string) =>
       else await db.workouts.update(w.id, { exerciseIds: left, currentExerciseId: w.currentExerciseId === id ? null : w.currentExerciseId })
     }
   })
+export const deleteWorkout = (id: string) =>
+  db.transaction('rw', db.workouts, db.sets, async () => {
+    await db.sets.where('workoutId').equals(id).delete()
+    await db.workouts.delete(id)
+  })
 /** Удаляет подход. Из законченной тренировки уходит и опустевшее упражнение, а пустая тренировка удаляется */
 export const deleteSet = (id: string) =>
   db.transaction('rw', db.workouts, db.sets, async () => {
@@ -163,8 +170,10 @@ export const addSet = (workoutId: string, exerciseId: string, v: SetValues) =>
       const last = (await db.sets.where('workoutId').equals(workoutId).sortBy('createdAt')).at(-1)
       createdAt = (last?.createdAt ?? w.startedAt) + 1000
     }
-    await db.sets.add({ id: uid(), workoutId, exerciseId, createdAt, ...v })
+    const id = uid()
+    await db.sets.add({ id, workoutId, exerciseId, createdAt, ...v })
     if (w.mode === 'live') await startRest((await getSettings()).restSeconds)
+    return id
   })
 
 /** Пустая тренировка не сохраняется в историю */

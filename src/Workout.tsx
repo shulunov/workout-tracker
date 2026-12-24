@@ -2,19 +2,19 @@ import { useLiveQuery } from 'dexie-react-hooks'
 import { useEffect, useRef, useState } from 'react'
 import { shareBackup } from './backup'
 import {
-  DEFAULT_SETTINGS, addSet, changeWhen, db, deleteSet, finishWorkout, getActive, getRest, getSettings, openExercise, removeExercise, shiftRest,
+  DEFAULT_SETTINGS, addSet, changeWhen, db, deleteSet, deleteWorkout, finishWorkout, getActive, getRest, getSettings, openExercise, removeExercise, shiftRest,
   startWorkout, stopRest, updateSettings,
 } from './db'
 import { ExerciseEditor, ExerciseList } from './Exercises'
+import { HistorySheet } from './History'
 import { MODES, PLACES, keys } from './labels'
-import { backupDue, clock, draftValues, formatSet, hasTime, plural, previousSets, restLeft, setProblem, setsWord, shouldBeep } from './logic'
+import { backupDue, clock, dayText, draftValues, formatSet, hasTime, plural, previousSets, restLeft, setProblem, setsWord, shouldBeep } from './logic'
 import { SettingsSheet } from './Settings'
 import { beep } from './sound'
+import { recordIds } from './stats'
 import type { Exercise, Mode, SetValues, Workout, WorkoutSet } from './types'
 import { Chips, ConfirmButton, Sheet, Stepper, toast, useNow } from './ui'
 import { ValuesInput } from './Values'
-
-export const dayText = (t: number) => new Date(t).toLocaleDateString('ru-RU', { day: 'numeric', month: 'long' })
 
 const HOUR = 3600_000
 const pad = (n: number) => String(n).padStart(2, '0')
@@ -66,8 +66,7 @@ function StartScreen() {
   const settings = useLiveQuery(getSettings) ?? DEFAULT_SETTINGS
   const [settingsOpen, setSettingsOpen] = useState(false)
   const [when, setWhen] = useState(() => ({ startedAt: Date.now() - HOUR, minutes: 60 }))
-  const [changing, setChanging] = useState(false)
-  const [opened, setOpened] = useState(false)
+  const [opened, setOpened] = useState<string | null>(null)
   const last = useLiveQuery(async () => {
     const first = await db.workouts.orderBy('startedAt').first()
     const workout = await db.workouts.orderBy('startedAt').last()
@@ -101,19 +100,13 @@ function StartScreen() {
       {last?.workout?.finishedAt && (
         <div className="card">
           <strong>Прошлая тренировка</strong>
-          <p>{dayText(last.workout.startedAt)}, {PLACES[last.workout.place].toLowerCase()}{last.workout.finishedAt - last.workout.startedAt >= 60_000 && `, ${Math.round((last.workout.finishedAt - last.workout.startedAt) / 60_000)} мин`}</p>
+          <p>{dayText(last.workout.startedAt)}, {PLACES[last.workout.place].toLowerCase()}{minutesText(last.workout)}</p>
           <Summary workout={last.workout} sets={last.sets} />
           {last.workout.note && <p>{last.workout.note}</p>}
-          <button className="secondary" onClick={() => setOpened(true)}>Изменить тренировку</button>
+          <button className="secondary" onClick={() => setOpened(last.workout!.id)}>Изменить тренировку</button>
         </div>
       )}
-      {opened && last?.workout && (
-        <Sheet title={dayText(last.workout.startedAt)} onClose={() => setOpened(false)}>
-          <button className="secondary" onClick={() => setChanging(true)}>Дата и время</button>
-          <WorkoutEditor workout={last.workout} sets={last.sets} />
-        </Sheet>
-      )}
-      {changing && last?.workout && <WhenSheet workout={last.workout} onClose={() => setChanging(false)} />}
+      {opened && <WorkoutSheet id={opened} onClose={() => setOpened(null)} />}
       {settingsOpen && <SettingsSheet onClose={() => setSettingsOpen(false)} />}
     </div>
   )
@@ -126,28 +119,59 @@ function Summary({ workout, sets }: { workout: Workout; sets: WorkoutSet[] }) {
   ))}</>
 }
 
-/** Законченная тренировка: можно исправить подходы и сами упражнения */
-function WorkoutEditor({ workout, sets }: { workout: Workout; sets: WorkoutSet[] }) {
-  const list = useLiveQuery(() => db.exercises.bulkGet(workout.exerciseIds), [workout.exerciseIds.join()])
+/** Длительность для списков, если она известна */
+export const minutesText = (w: Workout) => {
+  const m = Math.round(((w.finishedAt ?? w.startedAt) - w.startedAt) / 60_000)
+  return m >= 1 ? `, ${m} мин` : ''
+}
+
+/** Законченная тренировка: можно исправить подходы, упражнения, дату и заметку */
+export function WorkoutSheet({ id, onClose }: { id: string; onClose: () => void }) {
+  const data = useLiveQuery(async () => {
+    const workout = await db.workouts.get(id)
+    if (!workout) return null
+    const exercises = (await db.exercises.bulkGet(workout.exerciseIds)).filter((e) => e !== undefined)
+    const all = await db.sets.where('exerciseId').anyOf(workout.exerciseIds).sortBy('createdAt')
+    const records = new Set(exercises.flatMap((e) => [...recordIds(e, all.filter((s) => s.exerciseId === e.id))]))
+    return { workout, exercises, records, sets: all.filter((s) => s.workoutId === id) }
+  }, [id])
   const [set, setSet] = useState<WorkoutSet | null>(null)
   const [exercise, setExercise] = useState<Exercise | null>(null)
-  const setOwner = list?.find((e) => e?.id === set?.exerciseId)
+  const [changing, setChanging] = useState(false)
+  // Удалили последний подход: тренировки больше нет
+  useEffect(() => { if (data === null) onClose() }, [data, onClose])
+  if (!data) return null
+  const { workout, exercises, records, sets } = data
+  const setOwner = exercises.find((e) => e.id === set?.exerciseId)
   return (
-    <>
-      {list?.map((e) => e && (
+    <Sheet title={dayText(workout.startedAt)} onClose={onClose}>
+      <p className="muted">{PLACES[workout.place]}{minutesText(workout)}, {setsWord(sets.length)}</p>
+      {exercises.map((e) => (
         <section key={e.id}>
           <div className="top"><h3>{e.name}</h3>
             <button className="secondary small" aria-label={`Изменить упражнение ${e.name}`} onClick={() => setExercise(e)}>Изменить</button></div>
           {sets.filter((s) => s.exerciseId === e.id).map((s, i) => (
-            <button key={s.id} className="card set" onClick={() => setSet(s)}>
-              <span>{i + 1}</span><strong>{formatSet(s, e)}</strong><small>Изменить</small>
-            </button>
+            <SetButton key={s.id} n={i + 1} text={formatSet(s, e)} record={records.has(s.id)} onClick={() => setSet(s)} />
           ))}
         </section>
       ))}
+      <label className="field">Заметка
+        <textarea rows={2} defaultValue={workout.note} onBlur={(e) => db.workouts.update(id, { note: e.target.value.trim() })} />
+      </label>
+      <button className="secondary" onClick={() => setChanging(true)}>Дата и время</button>
+      <ConfirmButton label="Удалить тренировку" confirm={`Нажмите ещё раз: удалится ${setsWord(sets.length)}`} onConfirm={async () => { await deleteWorkout(id); toast('Тренировка удалена') }} />
       {set && setOwner && <SetEditor exercise={setOwner} set={set} onClose={() => setSet(null)} />}
       {exercise && <ExerciseEditor exercise={exercise} isNew={false} onClose={() => setExercise(null)} onSaved={() => setExercise(null)} />}
-    </>
+      {changing && <WhenSheet workout={workout} onClose={() => setChanging(false)} />}
+    </Sheet>
+  )
+}
+
+function SetButton({ n, text, record, onClick }: { n: number; text: string; record: boolean; onClick: () => void }) {
+  return (
+    <button className="card set" onClick={onClick}>
+      <span>{n}</span><strong>{text}</strong>{record && <em className="badge">Рекорд</em>}<small>Изменить</small>
+    </button>
   )
 }
 
@@ -214,7 +238,7 @@ function LogScreen({ workout, exerciseId }: { workout: Workout; exerciseId: stri
     const [exercise, sets] = await Promise.all([
       db.exercises.get(exerciseId), db.sets.where('exerciseId').equals(exerciseId).sortBy('createdAt'),
     ])
-    return { exercise, today: sets.filter((s) => s.workoutId === workout.id), previous: previousSets(sets, workout) }
+    return { exercise, today: sets.filter((s) => s.workoutId === workout.id), previous: previousSets(sets, workout), records: exercise ? recordIds(exercise, sets) : new Set<string>() }
   }, [exerciseId, workout.id, workout.startedAt])
   if (!data) return null
   return (
@@ -223,18 +247,19 @@ function LogScreen({ workout, exerciseId }: { workout: Workout; exerciseId: stri
         <button className="secondary small" onClick={() => openExercise(workout.id, null)}>‹ К списку</button>
         <span className="muted">{workout.mode === 'after' ? dayText(workout.startedAt) : <Elapsed from={workout.startedAt} />}</span>
       </header>
-      {data.exercise ? <LogForm key={`${data.exercise.type}${data.exercise.perSide}`} workout={workout} exercise={data.exercise} today={data.today} previous={data.previous} />
+      {data.exercise ? <LogForm key={`${data.exercise.type}${data.exercise.perSide}`} workout={workout} exercise={data.exercise} today={data.today} previous={data.previous} records={data.records} />
         : <p className="empty">Упражнение не найдено.</p>}
     </div>
   )
 }
 
-function LogForm({ workout, exercise: e, today, previous }: {
-  workout: Workout; exercise: Exercise; today: WorkoutSet[]; previous: WorkoutSet[]
+function LogForm({ workout, exercise: e, today, previous, records }: {
+  workout: Workout; exercise: Exercise; today: WorkoutSet[]; previous: WorkoutSet[]; records: Set<string>
 }) {
   const [draft, setDraft] = useState<SetValues>(() => draftValues(e, today, previous))
   const [editing, setEditing] = useState<WorkoutSet | null>(null)
   const [editor, setEditor] = useState(false)
+  const [history, setHistory] = useState(false)
   const [locked, setLocked] = useState(false)
   const busy = useRef(false)
   const problem = setProblem(e, draft)
@@ -242,7 +267,10 @@ function LogForm({ workout, exercise: e, today, previous }: {
     if (busy.current) return // защита от двойного нажатия
     busy.current = true
     setLocked(true)
-    try { await addSet(workout.id, e.id, draft) } finally {
+    try {
+      const id = await addSet(workout.id, e.id, draft)
+      if (recordIds(e, await db.sets.where('exerciseId').equals(e.id).toArray()).has(id)) toast(`Новый рекорд: ${formatSet(draft, e)}!`)
+    } finally {
       setTimeout(() => { busy.current = false; setLocked(false) }, 700)
     }
   }
@@ -263,13 +291,13 @@ function LogForm({ workout, exercise: e, today, previous }: {
           <h2>{workout.mode === 'after' ? 'Подходы' : 'Сегодня'}</h2>
           <ol className="list">
             {today.map((s, i) => (
-              <li key={s.id}><button className="card set" onClick={() => setEditing(s)}>
-                <span>{i + 1}</span><strong>{formatSet(s, e)}</strong><small>Изменить</small>
-              </button></li>
+              <li key={s.id}><SetButton n={i + 1} text={formatSet(s, e)} record={records.has(s.id)} onClick={() => setEditing(s)} /></li>
             ))}
           </ol>
         </section>
       )}
+      <button className="link" onClick={() => setHistory(true)}>История и рекорды</button>
+      {history && <HistorySheet exerciseId={e.id} onClose={() => setHistory(false)} />}
       <button className="link" onClick={() => setEditor(true)}>Изменить упражнение (тип записи, мышцы, название)</button>
       {editor && <ExerciseEditor exercise={e} isNew={false} onClose={() => setEditor(false)} onSaved={() => setEditor(false)} />}
       {!today.length && <button className="link" onClick={() => removeExercise(workout.id, e.id)}>Убрать упражнение из тренировки</button>}

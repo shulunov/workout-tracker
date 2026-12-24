@@ -25,6 +25,8 @@ export const MUSCLE_SECTIONS: [string, Muscle[]][] = [
   ['Кор', ['abs', 'obliques', 'deepCore', 'lowback', 'hipFlexors']],
   ['Ноги и таз', ['glutes', 'abductors', 'quads', 'hams', 'adductors', 'calves', 'shins']],
 ]
+/** Группы, для которых норма включена сразу. Остальные просто считаются, норму можно включить */
+export const MAIN_MUSCLES: Muscle[] = ['chest', 'back', 'shoulders', 'biceps', 'triceps', 'abs', 'lowback', 'glutes', 'quads', 'hams', 'calves']
 export const TYPES: Record<RecordType, string> = {
   weight: 'Вес + повторения', bodyweight: 'Свой вес + повторения', band: 'Резинка + повторения', time: 'Время', weighttime: 'Вес + время',
 }

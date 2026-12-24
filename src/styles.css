@@ -88,3 +88,38 @@ nav svg { width: 26px; height: 26px; fill: none; stroke: currentColor; stroke-wi
 .muscles { display: flex; flex-direction: column; gap: 6px; margin-bottom: 6px; }
 .muscles b { color: var(--text); }
 .top h3 { margin: 0; }
+.badge { background: var(--blue); color: #fff; border-radius: 8px; padding: 2px 8px; font-size: 14px; font-style: normal; font-weight: 600; align-self: flex-start; }
+.set .badge { align-self: center; }
+.row .badge { margin-top: 4px; }
+.bests { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 8px; }
+.bests .card { gap: 2px; }
+
+.month { display: flex; align-items: center; justify-content: space-between; }
+.month .icon { font-size: 26px; width: 56px; }
+.month button:disabled { opacity: .4; }
+.calendar { display: grid; grid-template-columns: repeat(7, 1fr); gap: 4px; text-align: center; font-variant-numeric: tabular-nums; }
+.weekday { color: var(--muted); font-size: 14px; }
+.day { min-height: 48px; padding: 0; display: flex; align-items: center; justify-content: center; border-radius: 14px; font-size: 18px; }
+.day.today { box-shadow: inset 0 0 0 2px var(--blue); }
+.day.done { background: var(--blue); color: #fff; font-weight: 700; }
+.day.done.today { box-shadow: inset 0 0 0 2px var(--blue), inset 0 0 0 4px #fff; }
+
+.muscle { gap: 6px; }
+.muscle-top { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; width: 100%; }
+.muscle-top strong { font-weight: 600; }
+.muscle-top b { font-size: 22px; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.meter { width: 100%; height: 8px; border-radius: 4px; background: #fff; overflow: hidden; }
+.meter i { display: block; height: 100%; background: var(--blue); border-radius: 4px; }
+.status { font-weight: 600; white-space: nowrap; }
+.status.ok { color: #17663a; }
+.status.low { color: #8a4b00; }
+.status.long { color: var(--red); }
+
+.chart { margin: 0; }
+.chart strong { font-size: 22px; }
+.chart svg { width: 100%; display: block; touch-action: pan-y; }
+.chart text { font-size: 12px; fill: var(--muted); }
+.chart .grid { stroke: var(--line); }
+.chart .cross { stroke: #a9c4e6; }
+.chart polyline { fill: none; stroke: var(--blue); stroke-width: 2; stroke-linejoin: round; stroke-linecap: round; }
+.chart circle { fill: var(--blue); stroke: #fff; stroke-width: 2; }

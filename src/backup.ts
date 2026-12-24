@@ -1,6 +1,7 @@
 import { DEFAULT_SETTINGS, db, getSettings, seedMissing, updateSettings } from './db'
 import { BANDS, EQUIPMENT, MODES, MUSCLES, PLACES, TYPES } from './labels'
 import { upgradeMuscles } from './seed'
+import { toCsv } from './stats'
 import type { Exercise, Settings, Workout, WorkoutSet } from './types'
 
 export interface Backup {
@@ -41,7 +42,7 @@ const okWorkout = (w: unknown) => isObj(w) && id(w.id) && n(w.startedAt) && nn(w
   str(w.note) && arr(id)(w.exerciseIds) && (w.currentExerciseId === null || id(w.currentExerciseId))
 const okSet = (s: unknown) => isObj(s) && id(s.id) && id(s.workoutId) && id(s.exerciseId) && n(s.createdAt) &&
   nn(s.weight) && nn(s.reps) && nn(s.seconds) && (s.band === null || (typeof s.band === 'number' && s.band in BANDS))
-const okSettings = (s: unknown) => isObj(s) && n(s.weeklyTarget) && n(s.restSeconds) && n(s.backupEveryDays) &&
+const okSettings = (s: unknown) => isObj(s) && n(s.weeklyTarget) && arr(inn(MUSCLES))(s.targets) && n(s.restSeconds) && n(s.backupEveryDays) &&
   nn(s.lastBackupAt) && inn(PLACES)(s.place) && inn(MODES)(s.mode) && bool(s.soundInSilentMode) && isObj(s.equipment) &&
   Object.keys(PLACES).every((p) => arr(inn(EQUIPMENT))((s.equipment as Obj)[p]))
 
@@ -80,12 +81,8 @@ export async function restoreBackup(b: Backup) {
   await seedMissing()
 }
 
-/** Возвращает false, если пользователь закрыл меню «Поделиться» */
-export async function shareBackup(): Promise<boolean> {
-  const b = await makeBackup()
-  const d = new Date(b.exportedAt)
-  const day = [d.getFullYear(), d.getMonth() + 1, d.getDate()].map((x) => String(x).padStart(2, '0')).join('-')
-  const file = new File([JSON.stringify(b)], `trenirovki-${day}.json`, { type: 'application/json' })
+/** Меню «Поделиться», а где его нет, обычное скачивание. false, если пользователь закрыл меню */
+async function shareFile(file: File): Promise<boolean> {
   if (navigator.canShare?.({ files: [file] })) {
     try { await navigator.share({ files: [file] }) } catch (e) {
       if (e instanceof DOMException && e.name === 'AbortError') return false
@@ -98,6 +95,21 @@ export async function shareBackup(): Promise<boolean> {
     a.click()
     setTimeout(() => URL.revokeObjectURL(a.href), 60_000)
   }
+  return true
+}
+const fileDay = (t: number) => {
+  const d = new Date(t)
+  return [d.getFullYear(), d.getMonth() + 1, d.getDate()].map((x) => String(x).padStart(2, '0')).join('-')
+}
+
+export async function shareBackup(): Promise<boolean> {
+  const b = await makeBackup()
+  if (!(await shareFile(new File([JSON.stringify(b)], `trenirovki-${fileDay(b.exportedAt)}.json`, { type: 'application/json' })))) return false
   await updateSettings({ lastBackupAt: b.exportedAt })
   return true
+}
+
+export async function shareCsv(): Promise<boolean> {
+  const b = await makeBackup()
+  return shareFile(new File([toCsv(b.workouts, b.sets, b.exercises)], `trenirovki-${fileDay(b.exportedAt)}.csv`, { type: 'text/csv' }))
 }

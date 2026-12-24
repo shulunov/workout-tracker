@@ -1,6 +1,6 @@
 import { useLiveQuery } from 'dexie-react-hooks'
 import { useEffect, useRef, useState } from 'react'
-import { parseBackup, restoreBackup, shareBackup, type Backup } from './backup'
+import { parseBackup, restoreBackup, shareBackup, shareCsv, type Backup } from './backup'
 import { db, getSettings, updateSettings } from './db'
 import { EQUIPMENT, PLACES, keys } from './labels'
 import { plural, setsWord } from './logic'
@@ -47,6 +47,7 @@ export function SettingsSheet({ onClose }: { onClose: () => void }) {
         try { setIncoming(parseBackup(await f.text())) } catch (err) { toast(err instanceof Error ? err.message : 'Файл не прочитан') }
       }} />
       <button className="secondary" onClick={() => file.current?.click()}>Восстановить из копии</button>
+      <button className="secondary" onClick={async () => { if (await shareCsv()) toast('Таблица готова') }}>История таблицей для Excel (CSV)</button>
       {persisted !== null && <p className="muted">{persisted ? 'Постоянное хранение включено.' : 'Постоянное хранение пока не включено, поэтому делайте копии.'}</p>}
 
       {incoming && (

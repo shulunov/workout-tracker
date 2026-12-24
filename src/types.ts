@@ -59,6 +59,8 @@ export interface WorkoutSet extends SetValues {
 
 export interface Settings {
   weeklyTarget: number
+  /** мышцы, для которых проверяется норма */
+  targets: Muscle[]
   restSeconds: number
   backupEveryDays: number
   lastBackupAt: number | null

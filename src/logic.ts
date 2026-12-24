@@ -15,6 +15,11 @@ export function clock(totalSeconds: number): string {
   return h ? `${h}:${String(m).padStart(2, '0')}:${r}` : `${m}:${r}`
 }
 
+/** «24 декабря», для других лет с годом */
+export const dayText = (t: number) => new Date(t).toLocaleDateString('ru-RU', {
+  day: 'numeric', month: 'long', ...(new Date(t).getFullYear() === new Date().getFullYear() ? {} : { year: 'numeric' }),
+})
+
 /** «1 подход, 2 подхода, 5 подходов» */
 export function plural(n: number, one: string, few: string, many: string): string {
   const a = n % 100, b = n % 10

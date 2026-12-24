@@ -1,7 +1,7 @@
 import 'fake-indexeddb/auto'
 import { beforeEach, expect, it } from 'vitest'
 import { makeBackup, parseBackup, restoreBackup } from '../src/backup'
-import { addSet, changeWhen, db, deleteExercise, deleteSet, saveExercise, finishWorkout, getActive, getRest, openExercise, seedMissing, shiftRest, startWorkout, updateSettings } from '../src/db'
+import { addSet, changeWhen, db, deleteExercise, deleteSet, deleteWorkout, saveExercise, finishWorkout, getActive, getRest, openExercise, seedMissing, shiftRest, startWorkout, updateSettings } from '../src/db'
 
 const v = { weight: 10, reps: 12, band: null, seconds: null }
 beforeEach(async () => {
@@ -140,4 +140,20 @@ it('удаление подхода из законченной трениров
   expect((await db.workouts.get(w.id))!.exerciseIds).toEqual(['db-curl'])
   await deleteSet(sets.find((s) => s.exerciseId === 'db-curl')!.id)
   expect(await db.workouts.count()).toBe(0)
+})
+
+it('удаление тренировки и настройки нормы', async () => {
+  await startWorkout('home')
+  const w = (await getActive())!
+  const id = await addSet(w.id, 'db-curl', v)
+  expect(await db.sets.get(id)).toBeTruthy()
+  await finishWorkout(w.id, '')
+  // Копии до появления выбора мышц для нормы открываются с обычным набором
+  const old = await makeBackup()
+  const { targets, ...settings } = old.settings
+  expect(targets).toContain('chest')
+  expect(parseBackup(JSON.stringify({ ...old, settings })).settings.targets).toEqual(targets)
+  expect(() => parseBackup(JSON.stringify({ ...old, settings: { ...settings, targets: ['хвост'] } }))).toThrow('повреждён')
+  await deleteWorkout(w.id)
+  expect([await db.workouts.count(), await db.sets.count()]).toEqual([0, 0])
 })
